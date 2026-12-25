@@ -1,0 +1,41 @@
+{
+  "name": "cypress-16-parallel-workshop",
+  "version": "1.0.0",
+  "description": "Hands-on Cypress 16.7.0 native parallelization reference & course repo (--workers, --shard, workerIndex isolation, 100% air-gapped offline CI, GitHub Actions & Azure DevOps) — no Cypress Cloud required.",
+  "private": false,
+  "license": "MIT",
+  "author": "Marcelo Costa <https://www.marcelo-costa.com>",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/mcello23/cypress-16-parallel-workshop.git"
+  },
+  "homepage": "https://www.marcelo-costa.com/courses/cypress-parallel",
+  "engines": {
+    "node": ">=20.18.0"
+  },
+  "scripts": {
+    "app:start": "node app/server.mjs",
+    "typecheck": "tsc --noEmit",
+    "cy:open": "cypress open",
+    "test:serial": "node scripts/run-parallel.mjs --workers 1",
+    "test:workers": "node scripts/run-parallel.mjs --workers 4",
+    "test:shard:1": "node scripts/run-parallel.mjs --shard 1/2 --workers 2",
+    "test:shard:2": "node scripts/run-parallel.mjs --shard 2/2 --workers 2",
+    "test:offline": "node scripts/run-parallel.mjs --workers 4 --offline",
+    "reports:merge": "node scripts/merge-reports.mjs",
+    "check:01": "node scripts/check-module.mjs 01",
+    "check:02": "node scripts/check-module.mjs 02",
+    "check:03": "node scripts/check-module.mjs 03",
+    "check:04": "node scripts/check-module.mjs 04",
+    "check:05": "node scripts/check-module.mjs 05",
+    "verify:all": "node scripts/check-module.mjs all"
+  },
+  "devDependencies": {
+    "@types/node": "^22.13.10",
+    "cypress": "16.7.0",
+    "junit-report-merger": "^6.0.0",
+    "mocha-junit-reporter": "^2.2.1",
+    "typescript": "^5.8.2",
+    "wait-on": "^8.0.3"
+  }
+}

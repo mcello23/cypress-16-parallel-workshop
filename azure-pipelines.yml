@@ -1,0 +1,62 @@
+# Azure DevOps Pipeline — Cypress 16.7.0 Native Sharding + Workers (Zero Cloud Key)
+# Maps ADO's built-in 1-indexed $(System.JobPositionInPhase)/$(System.TotalJobsInPhase)
+# directly onto `cypress run --shard <index>/<total> --workers 2`.
+
+trigger:
+  - main
+
+variables:
+  CYPRESS_CRASH_REPORTS: '0'
+  CYPRESS_COMMERCIAL_RECOMMENDATIONS: '0'
+  CYPRESS_CACHE_FOLDER: $(Pipeline.Workspace)/.cache/Cypress
+
+stages:
+  - stage: E2E_Parallel
+    displayName: 'Cypress 16.7.0 Parallel (4 Shards x 2 Workers)'
+    jobs:
+      - job: CypressShards
+        displayName: 'Cypress Shard'
+        pool:
+          vmImage: 'ubuntu-24.04'
+          # For air-gapped corporate agents, point at your self-hosted pool and set CYPRESS_INSTALL_BINARY: '0'
+          # name: 'SelfHosted-Linux-QA'
+        strategy:
+          parallel: 4
+        steps:
+          - task: NodeTool@0
+            inputs:
+              versionSpec: '22.x'
+
+          - task: Cache@2
+            displayName: 'Cache Cypress 16.7.0 binary'
+            inputs:
+              key: 'cypress | "$(Agent.OS)" | package-lock.json'
+              path: '$(CYPRESS_CACHE_FOLDER)'
+
+          - script: npm ci
+            displayName: 'Install dependencies'
+
+          - script: |
+              node app/server.mjs &
+              npx wait-on http://127.0.0.1:4310/health
+              npx cypress run \
+                --browser chrome \
+                --shard $(System.JobPositionInPhase)/$(System.TotalJobsInPhase) \
+                --workers 2
+            displayName: 'Run shard $(System.JobPositionInPhase)/$(System.TotalJobsInPhase) with 2 workers'
+
+          - task: PublishTestResults@2
+            condition: succeededOrFailed()
+            displayName: 'Publish & merge hashed JUnit XML in ADO Tests tab'
+            inputs:
+              testResultsFormat: 'JUnit'
+              testResultsFiles: 'cypress/results/junit-*.xml'
+              mergeTestResults: true
+              testRunTitle: 'Cypress 16.7 Parallel ($(System.TotalJobsInPhase) shards x 2 workers)'
+
+          - task: PublishPipelineArtifact@1
+            condition: failed()
+            displayName: 'Upload failure screenshots for shard $(System.JobPositionInPhase)'
+            inputs:
+              targetPath: 'cypress/screenshots'
+              artifact: 'cypress-screenshots-shard-$(System.JobPositionInPhase)'
