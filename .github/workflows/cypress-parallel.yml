@@ -14,12 +14,18 @@ jobs:
     name: Install & Typecheck Once
     runs-on: ubuntu-24.04
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
+
+      - name: Cache Cypress 16.7.0 binary
+        uses: actions/cache@v6
+        with:
+          path: ~/.cache/Cypress
+          key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
 
       - name: Install dependencies & verify Cypress 16.7.0 binary
         run: |
@@ -36,15 +42,15 @@ jobs:
       matrix:
         shard: [1, 2, 3, 4]
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
 
-      - name: Cache Cypress 16.7.0 binary
-        uses: actions/cache@v4
+      - name: Restore cached Cypress 16.7.0 binary
+        uses: actions/cache/restore@v6
         with:
           path: ~/.cache/Cypress
           key: cypress-${{ runner.os }}-${{ hashFiles('package-lock.json') }}
@@ -60,15 +66,22 @@ jobs:
             --shard ${{ matrix.shard }}/4 \
             --workers 2
 
-      - name: Upload hashed JUnit XML, worker timings & failure screenshots
+      - name: Upload hashed JUnit XML & worker timings
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cypress-results-shard-${{ matrix.shard }}
           path: |
-            cypress/results/*.xml
+            cypress/results/junit-*.xml
             cypress/results/timings-*.jsonl
-            cypress/screenshots
+          if-no-files-found: warn
+
+      - name: Upload failure screenshots
+        if: failure()
+        uses: actions/upload-artifact@v7
+        with:
+          name: cypress-screenshots-shard-${{ matrix.shard }}
+          path: cypress/screenshots
           if-no-files-found: ignore
 
   merge-reports:
@@ -77,27 +90,26 @@ jobs:
     needs: e2e-shards
     if: always()
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
 
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v7
         with:
           node-version: 22
           cache: npm
 
       - run: npm ci --ignore-scripts
 
-      - name: Download all shard artifacts into cypress/results
-        uses: actions/download-artifact@v4
+      - name: Download all shard artifacts into cypress/results/shards
+        uses: actions/download-artifact@v8
         with:
           pattern: cypress-results-shard-*
-          path: cypress/results
-          merge-multiple: true
+          path: cypress/results/shards
 
       - name: Merge JUnit XML & build offline HTML dashboard
         run: npm run reports:merge
 
       - name: Upload merged test report bundle
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: cypress-merged-reports
           path: |

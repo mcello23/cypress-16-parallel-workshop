@@ -2,10 +2,11 @@
 /**
  * Offline Report Merger (JUnit XML + Self-Contained Offline HTML Dashboard)
  *
- * Merges all worker-hashed `cypress/results/junit-*.xml` files into
- * `cypress/results/merged-junit.xml` and compiles per-worker `timings-*.jsonl`
- * + `parallel-run-summary.json` into a zero-external-request HTML report at
- * `cypress/results/parallel-report.html`.
+ * Merges all worker-hashed `junit-*.xml` files under `cypress/results/`
+ * (both flat local runs and nested `cypress/results/shards/*` CI artifacts)
+ * into `cypress/results/merged-junit.xml` and compiles per-worker
+ * `timings-*.jsonl` + `parallel-run-summary.json` into a zero-external-request
+ * HTML report at `cypress/results/parallel-report.html`.
  */
 
 import { execFileSync } from 'node:child_process';
@@ -24,16 +25,26 @@ function esc(str) {
     .replaceAll('"', '&quot;');
 }
 
+function findFiles(dir, predicate) {
+  const matches = [];
+  for (const entry of fs.readdirSync(dir, { withFileTypes: true })) {
+    const fullPath = path.join(dir, entry.name);
+    if (entry.isDirectory()) {
+      matches.push(...findFiles(fullPath, predicate));
+    } else if (entry.isFile() && predicate(entry.name, fullPath)) {
+      matches.push(fullPath);
+    }
+  }
+  return matches.sort();
+}
+
 function main() {
   if (!fs.existsSync(RESULTS_DIR)) {
     throw new Error(`No results directory found at ${RESULTS_DIR}. Run tests first.`);
   }
 
   const t0 = Date.now();
-  const xmlFiles = fs
-    .readdirSync(RESULTS_DIR)
-    .filter((f) => /^junit-.*\.xml$/.test(f))
-    .sort();
+  const xmlFiles = findFiles(RESULTS_DIR, (name) => /^junit-.*\.xml$/.test(name));
 
   if (xmlFiles.length === 0) {
     throw new Error('No hashed junit-*.xml files found in cypress/results/.');
@@ -41,50 +52,56 @@ function main() {
 
   const mergedXml = path.join(RESULTS_DIR, 'merged-junit.xml');
   const jrmBin = path.join(ROOT, 'node_modules', '.bin', 'jrm');
-  execFileSync(jrmBin, [mergedXml, path.join(RESULTS_DIR, 'junit-*.xml')], {
+  execFileSync(jrmBin, [mergedXml, ...xmlFiles], {
     cwd: ROOT,
     stdio: 'pipe',
   });
 
-  // Collect per-worker JSONL timings written inside after:spec
-  const timingFiles = fs
-    .readdirSync(RESULTS_DIR)
-    .filter((f) => /^timings-.*\.jsonl$/.test(f))
-    .sort();
+  // Collect per-worker JSONL timings written inside after:spec (flat or per-shard subfolders)
+  const timingFiles = findFiles(RESULTS_DIR, (name) => /^timings-.*\.jsonl$/.test(name));
 
   const workerSpecs = [];
   for (const tf of timingFiles) {
+    const rel = path.relative(RESULTS_DIR, tf);
+    const shardMatch = rel.match(/shard-(\d+)/i);
+    const shardLabel = shardMatch ? `shard-${shardMatch[1]}` : null;
     const lines = fs
-      .readFileSync(path.join(RESULTS_DIR, tf), 'utf8')
+      .readFileSync(tf, 'utf8')
       .split('\n')
       .filter(Boolean);
     for (const line of lines) {
-      workerSpecs.push(JSON.parse(line));
+      workerSpecs.push({ ...JSON.parse(line), shardLabel });
     }
   }
 
   const summaryPath = path.join(RESULTS_DIR, 'parallel-run-summary.json');
-  const summary = fs.existsSync(summaryPath)
+  const localSummary = fs.existsSync(summaryPath)
     ? JSON.parse(fs.readFileSync(summaryPath, 'utf8'))
-    : {
-        cypressVersion: '16.7.0',
-        totalTests: workerSpecs.reduce((a, b) => a + b.tests, 0),
-        totalPassed: workerSpecs.reduce((a, b) => a + b.passes, 0),
-        totalFailed: workerSpecs.reduce((a, b) => a + b.failures, 0),
-        runsCount: xmlFiles.length,
-      };
+    : null;
+  const summary =
+    localSummary && localSummary.runsCount === xmlFiles.length
+      ? localSummary
+      : {
+          cypressVersion: localSummary?.cypressVersion || '16.7.0',
+          totalTests: workerSpecs.reduce((a, b) => a + b.tests, 0),
+          totalPassed: workerSpecs.reduce((a, b) => a + b.passes, 0),
+          totalFailed: workerSpecs.reduce((a, b) => a + b.failures, 0),
+          runsCount: xmlFiles.length,
+        };
 
   const rowsHtml = workerSpecs
     .sort((a, b) => a.spec.localeCompare(b.spec))
-    .map(
-      (s) =>
-        `<tr>
+    .map((s) => {
+      const workerBadge = s.shardLabel
+        ? `${s.shardLabel} · worker-${s.workerIndex ?? 'serial'}`
+        : `worker-${s.workerIndex ?? 'serial'}`;
+      return `<tr>
           <td><code>${esc(s.spec)}</code></td>
-          <td><span class="pill">worker-${esc(s.workerIndex ?? 'serial')}</span></td>
+          <td><span class="pill">${esc(workerBadge)}</span></td>
           <td>${s.passes} / ${s.tests}</td>
           <td>${(s.durationMs / 1000).toFixed(2)}s</td>
-        </tr>`
-    )
+        </tr>`;
+    })
     .join('\n');
 
   const html = `<!doctype html>
