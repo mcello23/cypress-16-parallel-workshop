@@ -4,7 +4,19 @@ Runnable companion repository for the **Cypress 16.7 Parallelization: Workers, S
 
 - **Interactive 5-Module Course:** https://www.marcelo-costa.com/courses/cypress-parallel
 - **Deep-Dive Article & Benchmarks vs Playwright 1.66.1:** https://www.marcelo-costa.com/blog/cypress-parallel-workers-shards-without-cloud
-- **YouTube Video Series:** https://www.youtube.com/@automation-testing-u6s
+- **YouTube Course Playlist (5 Modules + Benchmark Deep Dive):** https://www.youtube.com/playlist?list=PLdOA7QiM_HL0
+
+
+### Course Video Episodes (YouTube)
+
+| Module | Episode | Duration | Watch |
+| --- | --- | --- | --- |
+| Module 01 | Single-Machine Parallelism with --workers & Memory Tuning | `2:36` | https://www.youtube.com/watch?v=G8HjAqnUJPc |
+| Module 02 | Worker-Safe Isolation: workerIndex, downloadsFolder & setupNodeEvents | `2:22` | https://www.youtube.com/watch?v=Yg_TvBIdl64 |
+| Module 03 | Deterministic Multi-Machine Sharding & Hybrid --shard + --workers | `2:16` | https://www.youtube.com/watch?v=fGLj21SBvgU |
+| Module 04 | 100% Air-Gapped Offline Execution & Hashed Report Merging | `2:29` | https://www.youtube.com/watch?v=96q1Jiq0Guw |
+| Module 05 | Production GitHub Actions Matrix & Azure DevOps Parallel Pipelines | `2:22` | https://www.youtube.com/watch?v=QB7jrwMnxSk |
+| Deep Dive | Cypress 16.7 Native Parallel vs Playwright 1.66.1 Benchmarks | `3:59` | https://www.youtube.com/watch?v=shyMNtp-IAs |
 
 ---
 
